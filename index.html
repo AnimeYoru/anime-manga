@@ -640,5 +640,175 @@
             applySorting();
         }
     </script>
+    <script>
+// AniRealm : fiche détaillée avec mini résumé + bouton "Afficher plus de détails"
+// Placé après le script principal.
+
+// 1) On garde les infos d'origine et on en ajoute de nouvelles
+const formatDeBase = formatAnimeData;
+formatAnimeData = function (item) {
+    const noms = liste => (liste || []).map(x => x.name).join(', ');
+    return {
+        ...formatDeBase(item),
+        type: item.type,
+        duree: item.duration,
+        classification: item.rating,
+        diffusion: item.aired?.string,
+        saison: item.season ? `${item.season} ${item.year || ''}` : null,
+        source: item.source,
+        themes: noms(item.themes),
+        public_: noms(item.demographics),
+        studios: noms(item.studios),
+        popularite: item.popularity,
+        membres: item.members,
+        votes: item.scored_by
+    };
+};
+
+// 2) Mini résumé : les premières phrases du synopsis (environ 220 caractères)
+function miniResume(texte, max = 220) {
+    const propre = texte.replace(/\[Written by MAL Rewrite\]/gi, '').replace(/\s+/g, ' ').trim();
+    if (propre.length <= max) return propre;
+
+    const phrases = propre.match(/[^.!?]+[.!?]+(\s|$)/g) || [];
+    let resume = '';
+    for (const phrase of phrases) {
+        if ((resume + phrase).length > max) break;
+        resume += phrase;
+    }
+    // Si la première phrase est déjà trop longue, on coupe au dernier mot
+    return resume.trim() || propre.slice(0, max).replace(/\s+\S*$/, '') + '…';
+}
+
+// 3) Nouvelle fiche (remplace l'ancienne fonction openModal)
+openModal = function (malId) {
+    const anime = displayedAnimes.find(a => a.id === malId) || topAnimes.find(a => a.id === malId) || favorites.find(a => a.id === malId);
+    if (!anime) return;
+
+    const modal = document.getElementById('animeModal');
+    const content = document.getElementById('modalContent');
+    const nombre = n => n ? Number(n).toLocaleString('fr-FR') : null;
+
+    const infos = [
+        ['Titre japonais', anime.title],
+        ['Type', anime.type],
+        ['Épisodes', anime.episodes],
+        ['Durée', anime.duree],
+        ['Statut', anime.status],
+        ['Diffusion', anime.diffusion],
+        ['Saison', anime.saison],
+        ['Studio', anime.studios || anime.studio],
+        ['Source', anime.source],
+        ['Thèmes', anime.themes],
+        ['Public', anime.public_],
+        ['Classification', anime.classification],
+        ['Classement MAL', anime.rank !== 'N/A' ? `N°${anime.rank}` : null],
+        ['Popularité', anime.popularite ? `N°${anime.popularite}` : null],
+        ['Membres', nombre(anime.membres)],
+        ['Votes', nombre(anime.votes)]
+    ].filter(([, valeur]) => valeur); // on cache les infos absentes
+
+    content.innerHTML = `
+        <div class="relative h-56 sm:h-72 bg-cover bg-center" style="background-image: url('${anime.banner}')">
+            <div class="absolute inset-0 bg-gradient-to-t from-dark-card via-dark-card/60 to-transparent"></div>
+        </div>
+
+        <div class="p-6 sm:p-8 -mt-24 relative z-10 space-y-6">
+            <div class="flex flex-col sm:flex-row gap-6 items-start">
+                <img src="${anime.poster}" alt="" class="w-36 sm:w-44 rounded-2xl border-2 border-amber-gold/40 shadow-2xl flex-shrink-0 object-cover">
+                <div class="space-y-3 flex-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        ${anime.genres.map(g => `<span class="px-2.5 py-0.5 rounded-full bg-amber-gold/10 text-amber-gold text-xs font-bold border border-amber-gold/20">${g}</span>`).join('')}
+                    </div>
+                    <h2 class="text-2xl sm:text-4xl font-black text-white leading-tight">${anime.englishTitle}</h2>
+                    <div class="flex items-center gap-3 text-sm text-gray-300 flex-wrap">
+                        <span class="bg-dark-hover border border-dark-border px-3 py-1 rounded-lg"><i class="fa-solid fa-star text-amber-gold"></i> <strong class="text-white">${anime.score}</strong>/10</span>
+                        <span class="bg-dark-hover border border-dark-border px-3 py-1 rounded-lg">${anime.year}</span>
+                        <span class="bg-dark-hover border border-dark-border px-3 py-1 rounded-lg">Épisodes : ${anime.episodes}</span>
+                        <span class="bg-dark-hover border border-dark-border px-3 py-1 rounded-lg">${anime.studio}</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-dark-hover border border-amber-gold/20 rounded-2xl p-4 space-y-2">
+                <h4 class="text-xs font-black text-amber-gold uppercase tracking-wider">En bref</h4>
+                <p class="text-gray-200 text-sm sm:text-base leading-relaxed">${miniResume(anime.synopsis)}</p>
+            </div>
+
+            <button id="btnDetails" aria-expanded="false" class="w-full py-3 rounded-xl border border-amber-gold text-amber-gold font-extrabold hover:bg-amber-gold hover:text-black transition">
+                Afficher plus de détails
+            </button>
+
+            <div id="blocDetails" class="hidden space-y-6">
+                <div class="space-y-2">
+                    <h4 class="text-xs font-black text-amber-gold uppercase tracking-wider">Synopsis complet</h4>
+                    <p class="text-gray-300 text-sm sm:text-base leading-relaxed whitespace-pre-line">${anime.synopsis}</p>
+                </div>
+
+                <div class="space-y-3 border-t border-dark-border pt-4">
+                    <h4 class="text-xs font-black text-amber-gold uppercase tracking-wider">Informations</h4>
+                    <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
+                        ${infos.map(([nom, valeur]) => `
+                            <div class="flex justify-between gap-4 border-b border-dark-border/60 py-1.5">
+                                <dt class="text-gray-500">${nom}</dt>
+                                <dd class="text-gray-200 font-semibold text-right">${valeur}</dd>
+                            </div>`).join('')}
+                    </dl>
+                </div>
+
+                ${anime.trailerEmbed ? `
+                    <div class="space-y-2 border-t border-dark-border pt-4">
+                        <h4 class="text-xs font-black text-amber-gold uppercase tracking-wider">Bande-annonce</h4>
+                        <div class="aspect-video w-full rounded-2xl overflow-hidden border border-dark-border bg-black">
+                            <iframe id="trailer" class="w-full h-full" frameborder="0" allowfullscreen></iframe>
+                        </div>
+                    </div>` : ''}
+            </div>
+
+            <div class="flex items-center gap-4 pt-4 border-t border-dark-border">
+                <a href="${anime.url}" target="_blank" rel="noopener" class="flex-1 py-3.5 rounded-xl bg-amber-gold hover:bg-yellow-400 text-black font-extrabold text-center transition">
+                    Voir sur MyAnimeList
+                </a>
+                <button id="btnFavori" class="px-5 py-3.5 rounded-xl bg-dark-hover border border-dark-border hover:border-amber-gold text-white font-bold transition flex items-center gap-2"></button>
+            </div>
+        </div>
+    `;
+
+    // Ouvrir / fermer les détails
+    const btnDetails = document.getElementById('btnDetails');
+    btnDetails.onclick = () => {
+        const ferme = document.getElementById('blocDetails').classList.toggle('hidden');
+        btnDetails.textContent = ferme ? 'Afficher plus de détails' : 'Masquer les détails';
+        btnDetails.setAttribute('aria-expanded', String(!ferme));
+        // La vidéo n'est chargée qu'à l'ouverture, et coupée à la fermeture
+        const trailer = document.getElementById('trailer');
+        if (trailer) {
+            if (ferme) trailer.removeAttribute('src');
+            else trailer.src = anime.trailerEmbed;
+        }
+    };
+
+    // Favori : on met à jour le bouton sans refermer les détails
+    const btnFavori = document.getElementById('btnFavori');
+    const majFavori = () => {
+        const fav = isFavorite(anime.id);
+        btnFavori.innerHTML = `<i class="fa-${fav ? 'solid text-amber-gold' : 'regular'} fa-bookmark"></i> <span>${fav ? 'Sauvegardé' : 'Ajouter'}</span>`;
+    };
+    btnFavori.onclick = () => {
+        // "anime" reste en mémoire : on peut le retirer puis le remettre
+        favorites = isFavorite(anime.id) ? favorites.filter(f => f.id !== anime.id) : [...favorites, anime];
+        localStorage.setItem('aniRealm_jikan_favs', JSON.stringify(favorites));
+        updateFavoritesBadge();
+        renderFavoritesList();
+        applySorting();
+        renderHero();
+        majFavori();
+    };
+    majFavori();
+
+    modal.classList.remove('hidden');
+    modal.scrollTop = 0;
+};
+    </script>
 </body>
 </html>
